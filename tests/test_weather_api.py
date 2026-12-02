@@ -678,3 +678,35 @@ def test_validated_noop_retries_failed_source_cleanup(weather, monkeypatch):
     monkeypatch.setattr(regional, 'Archive', lambda *a, **k: pytest.fail('source accessed'))
     get_weather('2009-01-01', '2009-01-01', **{**weather, 'rebuild': False})
     assert not (cache/'evidence').exists()
+
+
+def test_refresh_repairs_terminal_rain_and_preserves_earlier_partial_day(weather, monkeypatch):
+    from meteorology.refresh import refresh_weather
+
+    class Frontier(FakeArchive):
+        available_hours = 24
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.times = self.times[:self.available_hours]
+
+        def cube(self, day, parameters, allow_missing_boundary=False):
+            cube = super().cube(day, parameters)
+            if allow_missing_boundary:
+                cube['values'][:, -1, :] = np.nan
+            return cube
+
+    monkeypatch.setattr(regional, 'Archive', Frontier)
+    get_weather('2009-01-01', '2009-01-01', allow_incomplete_final_day=True, **weather)
+    Frontier.available_hours = 48
+    weather['rebuild'] = False
+    second = get_weather('2009-01-02', '2009-01-02', allow_incomplete_final_day=True, **weather)
+    earlier, terminal = json.loads(second.catalog_path.read_text())['partial_metric_coverage']
+    monkeypatch.setattr(regional, 'Archive', FakeArchive)
+    result = refresh_weather('2009-01-03', study_config='study', output_dir=weather['output_dir'],
+                             cache_dir=weather['cache_dir'])
+    catalog = json.loads(result.catalog_path.read_text())
+    assert catalog['partial_metric_coverage'] == [earlier]
+    assert catalog['endpoint_repairs'][-1]['date'] == terminal['date']
+    assert pq.read_table(result.daily_path)['PRECIPITATION_MM'].to_pylist() == [None, 300., 300.]
+    assert check_weather(result.catalog_path)['valid']

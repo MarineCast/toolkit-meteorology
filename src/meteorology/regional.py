@@ -307,7 +307,10 @@ def get_data(start_date, end_date, *, bbox=DEFAULT_BBOX, output_dir=None,
         old_first = date.fromisoformat(old['start_date']) if old else None
         old_last = date.fromisoformat(old['end_date']) if old else None
         repair_day = old_last if repair_terminal_precipitation and old.get('incomplete_final_day') else None
-        if repair_day and old.get('partial_metric_coverage') != [dict(
+        prior_partials = old.get('partial_metric_coverage', [])
+        repair_entries = [entry for entry in prior_partials if entry['date'] == str(repair_day)
+                          and entry['metric'] == 'PRECIPITATION_MM']
+        if repair_day and repair_entries != [dict(
                 date=str(repair_day), metric='PRECIPITATION_MM', expected_hours=24,
                 valid_hours=23, value_status='PARTIAL',
                 missing_interval_end_utc=str(repair_day + timedelta(days=1)) + 'T00:00:00Z')]:
@@ -479,7 +482,7 @@ def get_data(start_date, end_date, *, bbox=DEFAULT_BBOX, output_dir=None,
                 missing_interval_end_utc=str(last + timedelta(days=1)) + 'T00:00:00Z')]
                 if new_partial else [])
             if old:
-                catalog['partial_metric_coverage'] = [*([] if repair_day else old.get('partial_metric_coverage', [])),
+                catalog['partial_metric_coverage'] = [*(entry for entry in prior_partials if entry not in repair_entries),
                     *catalog['partial_metric_coverage']]
                 previous_epochs = old.get('source_epochs') or [dict(
                     start_date=old['start_date'], end_date=old['end_date'],

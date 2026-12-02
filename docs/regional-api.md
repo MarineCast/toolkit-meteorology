@@ -329,7 +329,7 @@ refresh_weather("2026-10-20", study_config="/path/to/study.v1.json",
 ```
 
 The operation holds the publication lock, validates the current product, and
-accepts only one explicitly documented missing terminal precipitation interval.
+requires exactly one documented precipitation gap on the terminal day. Earlier partial days retain their null totals and coverage entries when the terminal day is repaired.
 It preserves the retained 23 hourly rainfall values, replaces only the missing
 23:00 UTC hourly value using the following midnight's interval-ending source,
 and sums those 24 hours for that cell's daily total. Fresh source revisions to
